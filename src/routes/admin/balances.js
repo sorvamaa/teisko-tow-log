@@ -18,18 +18,30 @@ router.get('/', requireAdmin, async (req, res) => {
   const [season, all] = await Promise.all([pickSeason(req), seasons.getAllSeasons()]);
   if (!season) return res.render('error', { title: 'Ei kautta', message: 'Yhtään kautta ei ole määritelty.' });
 
-  const balances = await seasons.computeBalances(season);
-  balances.rows.forEach(r => {
+  const allBalances = await seasons.computeBalances(season);
+  allBalances.rows.forEach(r => {
     r.message = r.status === 'owes' ? seasons.messageFor(r, season) : null;
   });
+
+  // Lentopaikkasuodatin: näytetään, kun käytössä on useampi kenttä tai kaudella on
+  // lennetty useammalla kentällä. Suodatin rajaa vain listattavat pilotit.
+  const filterAirfields = allBalances.airfields.filter(a => a.active || allBalances.usedAirfieldIds.has(a.id));
+  const showAirfields = res.locals.multiAirfield || allBalances.usedAirfieldIds.size > 1;
+  const picked = parseInt(req.query.airfield, 10);
+  const airfield = showAirfields ? filterAirfields.find(a => a.id === picked) || null : null;
+  const balances = seasons.filterBalancesByAirfield(allBalances, airfield && airfield.id);
+
   const pilots = await pool.query('SELECT id, name FROM pilots WHERE active = true ORDER BY name');
-  const exemptIds = new Set(balances.rows.filter(r => r.exempt).map(r => r.pilotId));
+  const exemptIds = new Set(allBalances.rows.filter(r => r.exempt).map(r => r.pilotId));
 
   res.render('admin/balances', {
     title: 'Maksutilanne',
     season,
     seasons: all,
     balances,
+    showAirfields,
+    filterAirfields,
+    airfield,
     summary: seasons.summaryMessage(balances.rows, season),
     pilots: pilots.rows.filter(p => !exemptIds.has(p.id)),
     eur: seasons.eur

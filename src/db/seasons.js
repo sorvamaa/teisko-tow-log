@@ -47,10 +47,10 @@ async function computeBalances(season, db = pool) {
   const priceSeason = parseFloat(season.price_season);
   const pricePerTow = parseFloat(season.price_per_tow);
 
-  const [flights, payments, exemptions] = await Promise.all([
+  const [flights, payments, exemptions, airfieldRows] = await Promise.all([
     db.query(
       `SELECT p.id AS pilot_id, p.name, p.billing_type, to_char(fd.date, 'YYYY-MM-DD') AS date,
-              COALESCE(fdp.tow_count, 0) AS tow_count
+              fd.airfield_id, COALESCE(fdp.tow_count, 0) AS tow_count
        FROM flight_day_pilots fdp
        JOIN flight_days fd ON fd.id = fdp.flight_day_id
        JOIN pilots p ON p.id = fdp.pilot_id
@@ -59,13 +59,17 @@ async function computeBalances(season, db = pool) {
       [season.start_str, season.end_str]
     ),
     db.query(
-      `SELECT pm.pilot_id, p.name, p.billing_type, pm.type, pm.amount, to_char(pm.date, 'YYYY-MM-DD') AS date
+      `SELECT pm.id, pm.pilot_id, p.name, p.billing_type, pm.type, pm.amount, to_char(pm.date, 'YYYY-MM-DD') AS date
        FROM payments pm JOIN pilots p ON p.id = pm.pilot_id
        WHERE pm.season_id = $1`,
       [season.id]
     ),
-    db.query('SELECT pilot_id, reason FROM season_exemptions WHERE season_id = $1', [season.id])
+    db.query('SELECT pilot_id, reason FROM season_exemptions WHERE season_id = $1', [season.id]),
+    db.query('SELECT id, name, code, active, sort_order FROM airfields ORDER BY sort_order, id')
   ]);
+  const airfields = airfieldRows.rows;
+  const codeOf = new Map(airfields.map(a => [a.id, a.code]));
+  const orderOf = new Map(airfields.map((a, i) => [a.id, i]));
 
   const exemptMap = new Map(exemptions.rows.map(e => [e.pilot_id, e.reason]));
   const byPilot = new Map();
@@ -73,16 +77,21 @@ async function computeBalances(season, db = pool) {
     if (!byPilot.has(row.pilot_id)) {
       byPilot.set(row.pilot_id, {
         pilotId: row.pilot_id, name: row.name, billingType: row.billing_type,
-        dates: [], tows: 0, dailyPaid: 0, dailyCount: 0, seasonPass: null, perTowPaid: 0, totalPaid: 0
+        dates: [], dateFields: new Map(), tows: 0, towsByAirfield: {},
+        dailyPaid: 0, dailyCount: 0, seasonPass: null, perTowPaid: 0, totalPaid: 0
       });
     }
     return byPilot.get(row.pilot_id);
   };
 
+  // Lentopäivät lasketaan päivämäärinä: sama päivä molemmilla kentillä on yksi lentopäivä.
   flights.rows.forEach(f => {
     const b = get(f);
-    b.dates.push(f.date);
-    b.tows += parseInt(f.tow_count, 10);
+    if (!b.dateFields.has(f.date)) b.dateFields.set(f.date, new Set());
+    b.dateFields.get(f.date).add(f.airfield_id);
+    const t = parseInt(f.tow_count, 10);
+    b.tows += t;
+    b.towsByAirfield[f.airfield_id] = (b.towsByAirfield[f.airfield_id] || 0) + t;
   });
   payments.rows.forEach(p => {
     const b = get(p);
@@ -93,8 +102,24 @@ async function computeBalances(season, db = pool) {
     else b.perTowPaid += amt;
   });
 
+  const byOrder = (x, y) => (orderOf.get(x) ?? 999) - (orderOf.get(y) ?? 999);
+  const usedAirfieldIds = new Set();
   const rows = [...byPilot.values()].map(b => {
+    b.dates = [...b.dateFields.keys()].sort();
     b.days = b.dates.length;
+    // Jakopaino kentittäin (luku 5.1): päivä molemmilla kentillä = puolet kummallekin
+    b.daysByAirfield = {};
+    b.dayCountByAirfield = {};
+    b.dateFields.forEach(set => {
+      set.forEach(id => {
+        b.daysByAirfield[id] = (b.daysByAirfield[id] || 0) + 1 / set.size;
+        b.dayCountByAirfield[id] = (b.dayCountByAirfield[id] || 0) + 1;
+      });
+    });
+    b.airfieldIds = Object.keys(b.dayCountByAirfield).map(Number).sort(byOrder);
+    b.airfieldIds.forEach(id => usedAirfieldIds.add(id));
+    b.multiField = b.airfieldIds.length > 1;
+    b.dayCountLabel = b.airfieldIds.map(id => `${codeOf.get(id)} ${b.dayCountByAirfield[id]}`).join(', ');
     b.exempt = exemptMap.has(b.pilotId);
     b.exemptReason = exemptMap.get(b.pilotId) || null;
     b.owed = 0;
@@ -119,7 +144,12 @@ async function computeBalances(season, db = pool) {
     else if (b.days === 0 && b.billingType !== 'per_tow') b.status = 'no_flights';
     else b.status = 'ok';
 
-    b.dateLabels = b.dates.map(fmtDate);
+    b.dateLabels = b.dates.map(d => {
+      if (!b.multiField) return fmtDate(d);
+      const codes = [...b.dateFields.get(d)].sort(byOrder).map(id => codeOf.get(id));
+      return `${fmtDate(d)} ${codes.join('+')}`;
+    });
+    delete b.dateFields;
     return b;
   });
 
@@ -127,7 +157,69 @@ async function computeBalances(season, db = pool) {
 
   const totalOwed = rows.reduce((s, r) => s + r.owed, 0);
   const totalOwedWithPasses = rows.reduce((s, r) => s + (r.suggestSeasonPass ? priceSeason : r.owed), 0);
-  return { rows, totalOwed, totalOwedWithPasses, priceDaily, priceSeason, pricePerTow };
+  return {
+    rows, totalOwed, totalOwedWithPasses, priceDaily, priceSeason, pricePerTow,
+    payments: payments.rows, airfields, usedAirfieldIds
+  };
+}
+
+// Rajaa maksutilanteen rivit pilotteihin, jotka ovat lentäneet annetulla kentällä.
+// Pilotin velka pysyy kokonaisena (velka on pilotin, ei kentän).
+function filterBalancesByAirfield(balances, airfieldId) {
+  if (!airfieldId) return balances;
+  const rows = balances.rows.filter(r => r.airfieldIds.includes(airfieldId));
+  return {
+    ...balances,
+    rows,
+    totalOwed: rows.reduce((s, r) => s + r.owed, 0),
+    totalOwedWithPasses: rows.reduce((s, r) => s + (r.suggestSeasonPass ? balances.priceSeason : r.owed), 0)
+  };
+}
+
+// Jakaa kauden maksut kentille laskennallisesti (vaatimusmäärittely 1.2, luku 5).
+// Päivämaksut ja kausikortit jaetaan pilotin lentopäivien suhteessa, hinausmaksut
+// hinausmäärien suhteessa (jos hinauksia ei ole kirjattu, lentopäivien suhteessa).
+// Osuudet pyöristetään senttiin ja pyöristysero lisätään suurimmalle osuudelle.
+// Maksut, joita ei voi kohdistaa (ei lentopäiviä), menevät kohdistamattomiin.
+function allocateIncome(balances) {
+  const orderOf = new Map(balances.airfields.map((a, i) => [a.id, i]));
+  const byPilot = new Map(balances.rows.map(r => [r.pilotId, r]));
+  const emptyBucket = () => ({ cents: 0, byType: {} });
+  const fields = new Map();
+  const unallocated = emptyBucket();
+  const add = (bucket, type, cents) => {
+    bucket.cents += cents;
+    bucket.byType[type] = (bucket.byType[type] || 0) + cents;
+  };
+  const positive = (obj) => Object.keys(obj || {}).map(Number).filter(id => obj[id] > 0);
+
+  balances.payments.forEach(p => {
+    const cents = Math.round(parseFloat(p.amount) * 100);
+    const r = byPilot.get(p.pilot_id);
+    let weights = {};
+    if (r) {
+      weights = (p.type === 'per_tow' && positive(r.towsByAirfield).length) ? r.towsByAirfield : r.daysByAirfield;
+    }
+    const ids = positive(weights).sort((x, y) => (orderOf.get(x) ?? 999) - (orderOf.get(y) ?? 999));
+    const total = ids.reduce((s, id) => s + weights[id], 0);
+    if (!total) { add(unallocated, p.type, cents); return; }
+
+    const shares = ids.map(id => Math.round(cents * weights[id] / total));
+    let largest = 0;
+    ids.forEach((id, i) => { if (weights[id] > weights[ids[largest]]) largest = i; });
+    shares[largest] += cents - shares.reduce((s, c) => s + c, 0);
+    ids.forEach((id, i) => {
+      if (!fields.has(id)) fields.set(id, emptyBucket());
+      add(fields.get(id), p.type, shares[i]);
+    });
+  });
+
+  const toEur = (b) => ({
+    total: b.cents / 100,
+    byType: Object.fromEntries(Object.entries(b.byType).map(([k, v]) => [k, v / 100]))
+  });
+  const byAirfield = new Map([...fields.entries()].map(([id, b]) => [id, toEur(b)]));
+  return { byAirfield, unallocated: toEur(unallocated) };
 }
 
 const eur = (n) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} €`;
@@ -136,12 +228,12 @@ function messageFor(row, season) {
   const first = row.name.split(' ')[0];
   const lines = [];
   if (row.billingType === 'per_tow') {
-    lines.push(`Hei! Teiskon hinauskirjanpidon mukaan kaudella ${season.name.replace(/^Kausi\s*/i, '')} hinauksia on kirjattu ${row.tows} kpl (${eur(parseFloat(season.price_per_tow))}/hinaus), yhteensä ${eur(row.due)}.`);
+    lines.push(`Hei! Hinauskirjanpidon mukaan kaudella ${season.name.replace(/^Kausi\s*/i, '')} hinauksia on kirjattu ${row.tows} kpl (${eur(parseFloat(season.price_per_tow))}/hinaus), yhteensä ${eur(row.due)}.`);
     if (row.totalPaid > 0) lines.push(`Maksettu ${eur(row.totalPaid)}, joten avoinna on ${eur(row.owed)}.`);
     else lines.push(`Avoinna on ${eur(row.owed)}.`);
   } else {
     const paidPart = row.dailyCount > 0 ? `, joista ${row.dailyCount} on maksettu` : '';
-    lines.push(`Hei ${first}! Teiskon hinauskirjanpidon mukaan sinulla on kaudelta ${season.name.replace(/^Kausi\s*/i, '')} ${row.days} lentopäivää (${row.dateLabels.join(', ')})${paidPart}.`);
+    lines.push(`Hei ${first}! Hinauskirjanpidon mukaan sinulla on kaudelta ${season.name.replace(/^Kausi\s*/i, '')} ${row.days} lentopäivää (${row.dateLabels.join(', ')})${paidPart}.`);
     lines.push(`Päivämaksuina avoinna on ${eur(row.owed)} (${row.unpaidDays} × ${eur(parseFloat(season.price_daily))}).`);
     if (row.suggestSeasonPass) lines.push(`Kausikortti ${eur(parseFloat(season.price_season))} kattaa kaikki kauden lentopäivät, joten se on edullisempi vaihtoehto.`);
   }
@@ -152,7 +244,7 @@ function messageFor(row, season) {
 
 function summaryMessage(rows, season) {
   const owing = rows.filter(r => r.status === 'owes');
-  const lines = [`Teiskon hinaukset – ${season.name}: avoimet maksut`];
+  const lines = [`Hinaukset – ${season.name}: avoimet maksut`];
   owing.forEach(r => {
     const alt = r.suggestSeasonPass ? ` (tai kausikortti ${eur(parseFloat(season.price_season))})` : '';
     lines.push(`• ${r.name}: ${eur(r.owed)}${alt}`);
@@ -202,5 +294,5 @@ function pilotSummary(rows) {
 
 module.exports = {
   getAllSeasons, getSeason, getOpenSeason, getSeasonForDate, flightDayDateError,
-  computeBalances, pilotSummary, messageFor, summaryMessage, eur
+  computeBalances, filterBalancesByAirfield, allocateIncome, pilotSummary, messageFor, summaryMessage, eur
 };

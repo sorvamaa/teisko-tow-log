@@ -1,5 +1,9 @@
 <%- include('../partials/header') %>
 
+<% // Kenttävalinta: käytössä olevat kentät + kulun nykyinen kenttä + yhteinen.
+   // Yhden kentän tilassa kenttä tallennetaan piilokenttänä (uusi kulu = ainoa käytössä oleva kenttä).
+   const fieldOptions = selectedId => allAirfields.filter(a => a.active || a.id === selectedId); %>
+
 <div class="page">
   <%- include('../partials/payment-tabs') %>
   <h1>Kulut</h1>
@@ -31,9 +35,22 @@
           <input type="text" id="description" name="description" required>
         </div>
       </div>
-      <div class="form-group">
-        <label for="note">Huomautus</label>
-        <input type="text" id="note" name="note">
+      <div class="form-row">
+        <% if (multiAirfield) { %>
+          <div class="form-group">
+            <label for="airfield_id">Lentopaikka</label>
+            <select id="airfield_id" name="airfield_id">
+              <% fieldOptions(null).forEach(a => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %>
+              <option value="">Yhteinen (molemmat kentät)</option>
+            </select>
+          </div>
+        <% } else { %>
+          <input type="hidden" name="airfield_id" value="<%= airfields[0] ? airfields[0].id : '' %>">
+        <% } %>
+        <div class="form-group">
+          <label for="note">Huomautus</label>
+          <input type="text" id="note" name="note">
+        </div>
       </div>
       <button type="submit" class="btn btn-primary">Kirjaa kulu</button>
     </form>
@@ -46,12 +63,20 @@
   <% } else { %>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Pvm</th><th>Summa</th><th>Hankkija</th><th>Kuvaus</th><th>Huomautus</th><th>Toiminnot</th></tr></thead>
+        <thead><tr><th>Pvm</th><th>Summa</th><% if (multiAirfield) { %><th>Kenttä</th><% } %><th>Hankkija</th><th>Kuvaus</th><th>Huomautus</th><th>Toiminnot</th></tr></thead>
         <tbody>
           <% expenses.forEach(e => { %>
             <tr>
               <td><input type="date" name="date" form="expense-<%= e.id %>" value="<%= e.date_str %>" class="input-table" required></td>
               <td><input type="number" name="amount" form="expense-<%= e.id %>" value="<%= parseFloat(e.amount).toFixed(2) %>" step="0.01" min="0" class="input-table" required></td>
+              <% if (multiAirfield) { %>
+                <td>
+                  <select name="airfield_id" form="expense-<%= e.id %>" class="input-table" aria-label="Lentopaikka">
+                    <% fieldOptions(e.airfield_id).forEach(a => { %><option value="<%= a.id %>" <%= a.id === e.airfield_id ? 'selected' : '' %>><%= a.code %></option><% }) %>
+                    <option value="" <%= e.airfield_id == null ? 'selected' : '' %>>Yhteinen</option>
+                  </select>
+                </td>
+              <% } %>
               <td><input type="text" name="purchased_by" form="expense-<%= e.id %>" value="<%= e.purchased_by %>" class="input-table" required></td>
               <td><input type="text" name="description" form="expense-<%= e.id %>" value="<%= e.description %>" class="input-table" required></td>
               <td><input type="text" name="note" form="expense-<%= e.id %>" value="<%= e.note || '' %>" class="input-table"></td>
@@ -68,7 +93,9 @@
     </div>
 
     <% expenses.forEach(e => { %>
-      <form id="expense-<%= e.id %>" method="POST" action="/admin/expenses/<%= e.id %>"></form>
+      <form id="expense-<%= e.id %>" method="POST" action="/admin/expenses/<%= e.id %>">
+        <% if (!multiAirfield) { %><input type="hidden" name="airfield_id" value="<%= e.airfield_id == null ? '' : e.airfield_id %>"><% } %>
+      </form>
       <form id="expense-delete-<%= e.id %>" method="POST" action="/admin/expenses/<%= e.id %>/delete"
             data-confirm="Poistetaanko kulu &quot;<%= e.description %>&quot; (<%= parseFloat(e.amount).toFixed(2) %> €)? Tätä ei voi perua."></form>
     <% }) %>

@@ -12,6 +12,15 @@
       <label for="to">Päättyen</label>
       <input type="date" id="to" name="to" value="<%= dateTo %>">
     </div>
+    <% if (showAirfields) { %>
+      <div class="form-group">
+        <label for="airfield">Lentopaikka</label>
+        <select id="airfield" name="airfield">
+          <option value="">Kaikki kentät</option>
+          <% filterAirfields.forEach(a => { %><option value="<%= a.id %>" <%= airfield && airfield.id === a.id ? 'selected' : '' %>><%= a.name %></option><% }) %>
+        </select>
+      </div>
+    <% } %>
     <button type="submit" class="btn btn-primary">Suodata</button>
   </form>
 
@@ -29,6 +38,20 @@
       <div class="summary-value"><%= flightDayCount > 0 ? (totalTows / flightDayCount).toFixed(1) : '0' %></div>
     </div>
   </div>
+
+  <% if (showAirfields && !airfield) { %>
+    <div class="detail-section">
+      <h2>Per lentopaikka</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lentopaikka</th><th>Lentopäiviä</th><th>Hinauksia</th></tr></thead>
+          <tbody>
+            <% byAirfield.forEach(a => { %><tr><td><%= a.name %></td><td><%= a.days %></td><td><%= a.tows %></td></tr><% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
 
   <div class="detail-section">
     <h2>Per ajoneuvo</h2>
@@ -49,11 +72,12 @@
     <h2>Per lentopäivä</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Päivämäärä</th><th>Hinauksia</th><th>Pilotteja</th></tr></thead>
+        <thead><tr><th>Päivämäärä</th><% if (showAirfields) { %><th>Kenttä</th><% } %><th>Hinauksia</th><th>Pilotteja</th></tr></thead>
         <tbody>
           <% towsByDay.forEach(d => { %>
             <tr>
               <td><%= new Date(d.date).toLocaleDateString('fi-FI') %></td>
+              <% if (showAirfields) { %><td><%= d.airfield_code %></td><% } %>
               <td><%= d.total_tows %></td>
               <td><%= d.pilot_count %></td>
             </tr>

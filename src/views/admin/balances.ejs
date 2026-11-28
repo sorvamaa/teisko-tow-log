@@ -18,8 +18,22 @@
         <% }) %>
       </select>
     </div>
+    <% if (showAirfields) { %>
+      <div class="form-group">
+        <label for="airfield">Lentopaikka</label>
+        <select id="airfield" name="airfield" class="auto-submit">
+          <option value="">Kaikki kentät</option>
+          <% filterAirfields.forEach(a => { %>
+            <option value="<%= a.id %>" <%= airfield && airfield.id === a.id ? 'selected' : '' %>><%= a.name %></option>
+          <% }) %>
+        </select>
+      </div>
+    <% } %>
     <noscript><button type="submit" class="btn">Näytä</button></noscript>
   </form>
+  <% if (airfield) { %>
+    <p class="text-muted">Listalla ovat kentällä <%= airfield.name %> lentäneet pilotit. Velka näytetään kokonaisena, koska maksu kattaa molemmat kentät.</p>
+  <% } %>
 
   <p class="text-muted">
     Hinnat: päivämaksu <%= eur(balances.priceDaily) %>, kausikortti <%= eur(balances.priceSeason) %>, hinaus <%= eur(balances.pricePerTow) %>.
@@ -78,7 +92,7 @@
                 <% if (r.suggestSeasonPass) { %><br><span class="text-muted">tai kausikortti <%= eur(balances.priceSeason) %></span><% } %>
               <% } else { %>–<% } %>
             </td>
-            <td class="hide-mobile"><%= r.days %><% if (r.billingType === 'per_tow') { %> <span class="text-muted">(<%= r.tows %> hin.)</span><% } %></td>
+            <td class="hide-mobile"><%= r.days %><% if (r.multiField) { %> <span class="text-muted">(<%= r.dayCountLabel %>)</span><% } %><% if (r.billingType === 'per_tow') { %> <span class="text-muted">(<%= r.tows %> hin.)</span><% } %></td>
             <td class="hide-mobile">
               <% if (r.seasonPass) { %>Kausikortti<% } %>
               <% if (r.dailyCount) { %><%= r.seasonPass ? ', ' : '' %><%= r.dailyCount %> × päivä<% } %>

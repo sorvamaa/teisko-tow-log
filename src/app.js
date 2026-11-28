@@ -7,6 +7,7 @@ const PgSession = require('connect-pg-simple')(session);
 const morgan = require('morgan');
 const pool = require('./db/pool');
 const { setLocals, enforcePasswordChange } = require('./middleware/auth');
+const { loadAirfields } = require('./db/airfields');
 
 const app = express();
 
@@ -45,6 +46,11 @@ app.use(session({
 
 app.use(setLocals);
 app.use(enforcePasswordChange);
+app.use((req, res, next) => {
+  // Staattiset tiedostot eivät tarvitse lentopaikkoja
+  if (req.path.startsWith('/css/') || req.path.startsWith('/js/')) return next();
+  return loadAirfields(req, res, next);
+});
 
 app.use('/auth', require('./routes/auth'));
 app.use('/', require('./routes/index'));
@@ -57,6 +63,7 @@ app.use('/admin/summary', require('./routes/admin/summary'));
 app.use('/admin/users', require('./routes/admin/users'));
 app.use('/admin/seasons', require('./routes/admin/seasons'));
 app.use('/admin/balances', require('./routes/admin/balances'));
+app.use('/admin/airfields', require('./routes/admin/airfields'));
 
 app.use((req, res) => {
   res.status(404).render('error', { title: '404', message: 'Sivua ei löytynyt.' });
@@ -69,5 +76,5 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`Teisko Tow Log käynnissä portissa ${PORT}`);
+  console.log(`Hinauskirjanpito käynnissä portissa ${PORT}`);
 });

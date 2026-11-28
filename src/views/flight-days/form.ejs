@@ -5,7 +5,7 @@
 
   <% if (errors) { %>
     <div class="alert alert-error">
-      <% errors.forEach(e => { %><p><%= e.msg %></p><% }) %>
+      <% errors.forEach(e => { %><p><%= e.msg %><% if (e.link) { %> <a href="<%= e.link %>"><%= e.linkText %></a><% } %></p><% }) %>
     </div>
   <% } %>
 
@@ -17,28 +17,44 @@
         value="<%= flightDay ? (flightDay.date instanceof Date ? flightDay.date.toISOString().split('T')[0] : flightDay.date) : new Date().toISOString().split('T')[0] %>" required>
     </div>
 
+    <% const isNew = !(flightDay && flightDay.id); %>
+    <% if (formAirfieldList.length > 1) { %>
+      <div class="form-group">
+        <label for="airfield_id">Lentopaikka</label>
+        <select id="airfield_id" name="airfield_id" <%= isNew ? 'data-new-form' : '' %>>
+          <% formAirfieldList.forEach(a => { %>
+            <option value="<%= a.id %>" <%= a.id === selectedAirfieldId ? 'selected' : '' %>><%= a.name %> (<%= a.code %>)</option>
+          <% }) %>
+        </select>
+      </div>
+    <% } else { %>
+      <input type="hidden" id="airfield_id" name="airfield_id" value="<%= selectedAirfieldId || '' %>">
+    <% } %>
+
+    <% const vMap = flightDay && flightDay.vehicleMap ? flightDay.vehicleMap : {}; %>
     <% if (isAdmin) { %>
       <fieldset class="form-fieldset">
         <legend>Hinausajoneuvot ja hinausmäärät</legend>
         <% vehicles.forEach(v => { %>
-          <% const vMap = flightDay && flightDay.vehicleMap ? flightDay.vehicleMap : {}; %>
           <% const count = vMap[String(v.id)] || 0; %>
-          <div class="vehicle-row">
-            <label class="vehicle-label" for="tow_<%= v.id %>"><%= v.name %></label>
+          <div class="vehicle-row" data-airfield="<%= v.airfield_id == null ? '' : v.airfield_id %>">
+            <label class="vehicle-label" for="tow_<%= v.id %>"><%= v.name %><% if (v.airfield_id == null) { %> <span class="text-muted">(satunnainen)</span><% } %></label>
             <input type="number" id="tow_<%= v.id %>" name="tow_<%= v.id %>" class="input-small"
               min="0" value="<%= count %>">
           </div>
         <% }) %>
+        <p class="text-muted no-vehicle-note" hidden>Tälle kentälle ei ole ajoneuvoja.</p>
       </fieldset>
     <% } else { %>
-      <% const lada = vehicles[0]; %>
-      <% const vMap = flightDay && flightDay.vehicleMap ? flightDay.vehicleMap : {}; %>
-      <% const count = lada ? (vMap[String(lada.id)] || 0) : 0; %>
-      <div class="form-group">
-        <label for="tow_<%= lada ? lada.id : '' %>">Hinauksia (Lada)</label>
-        <input type="number" id="tow_<%= lada ? lada.id : '' %>" name="tow_<%= lada ? lada.id : '' %>"
-          class="input-large-number" min="0" value="<%= count %>" autofocus>
-      </div>
+      <% vehicles.forEach((v, i) => { %>
+        <% const count = vMap[String(v.id)] || 0; %>
+        <div class="form-group vehicle-row" data-airfield="<%= v.airfield_id == null ? '' : v.airfield_id %>">
+          <label for="tow_<%= v.id %>">Hinauksia (<%= v.name %>)</label>
+          <input type="number" id="tow_<%= v.id %>" name="tow_<%= v.id %>"
+            class="input-large-number" min="0" value="<%= count %>" <%= i === 0 ? 'autofocus' : '' %>>
+        </div>
+      <% }) %>
+      <p class="text-muted no-vehicle-note" <%= vehicles.length ? 'hidden' : '' %>>Tälle kentälle ei ole vielä määritelty hinausajoneuvoa. Pyydä adminia lisäämään se.</p>
     <% } %>
 
     <fieldset class="form-fieldset">
@@ -83,7 +99,7 @@
 
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Tallenna</button>
-      <a href="/flight-days" class="btn">Peruuta</a>
+      <a href="<%= isAdmin ? '/flight-days' : '/' %>" class="btn">Peruuta</a>
     </div>
   </form>
 </div>

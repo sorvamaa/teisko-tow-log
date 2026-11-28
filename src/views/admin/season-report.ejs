@@ -6,12 +6,21 @@
 
 <div class="page report-page">
   <div class="page-header">
-    <h1><%= season.name %></h1>
+    <h1><%= season.name %><% if (selectedField) { %> · <%= selectedField.airfield.name %><% } %></h1>
     <div class="btn-group no-print">
       <% if (seasons.length > 1) { %>
         <form method="GET" action="/admin/seasons/current/report" class="report-season-form">
           <select name="season" class="auto-submit" aria-label="Valitse kausi">
             <% seasons.forEach(s => { %><option value="<%= s.id %>" <%= s.id === season.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+          </select>
+          <noscript><button type="submit" class="btn">Näytä</button></noscript>
+        </form>
+      <% } %>
+      <% if (showAirfields) { %>
+        <form method="GET" action="/admin/seasons/<%= season.id %>/report" class="report-season-form">
+          <select name="airfield" class="auto-submit" aria-label="Valitse lentopaikka">
+            <option value="">Kaikki kentät</option>
+            <% fieldStats.forEach(f => { %><option value="<%= f.airfield.id %>" <%= selectedField && selectedField.airfield.id === f.airfield.id ? 'selected' : '' %>><%= f.airfield.name %></option><% }) %>
           </select>
           <noscript><button type="submit" class="btn">Näytä</button></noscript>
         </form>
@@ -26,6 +35,14 @@
     · raportti laskettu <%= new Date().toLocaleDateString('fi-FI') %>
   </p>
 
+  <% if (selectedField) { %>
+    <%- include('season-report-field', { f: selectedField, money, fmt, typeLabel, withCards: true }) %>
+    <p class="text-muted">
+      Tulot ovat kentän laskennallinen osuus kauden maksuista: maksu jaetaan kentille sen mukaan, missä pilotti on lentänyt.
+      Pilottien maksutilanne ja avoimet maksut näkyvät Kaikki kentät -näkymässä.
+    </p>
+  <% } else { %>
+
   <div class="summary-grid">
     <div class="summary-card"><div class="summary-label">Lentopäiviä</div><div class="summary-value"><%= stats.days %></div></div>
     <div class="summary-card"><div class="summary-label">Hinauksia</div><div class="summary-value"><%= stats.tows %></div></div>
@@ -34,6 +51,25 @@
     <div class="summary-card"><div class="summary-label">Tulos</div><div class="summary-value <%= totalIncome - totalExpenses >= 0 ? 'text-success' : 'text-danger' %>"><%= money(totalIncome - totalExpenses) %></div></div>
     <div class="summary-card"><div class="summary-label">Avoimet maksut</div><div class="summary-value <%= balances.totalOwed > 0 ? 'text-danger' : '' %>"><%= money(balances.totalOwed) %></div></div>
   </div>
+
+  <% if (showAirfields) { %>
+    <div class="detail-section">
+      <h2>Lentopaikat</h2>
+      <% const totalTows = parseInt(stats.tows, 10); %>
+      <div class="table-wrap"><table class="airfield-compare">
+        <thead><tr><th></th><% fieldStats.forEach(f => { %><th><%= f.airfield.name %></th><% }) %><th>Yhteiset / kohdistamattomat</th><th>Yhteensä</th></tr></thead>
+        <tbody>
+          <tr><td>Lentopäivät</td><% fieldStats.forEach(f => { %><td><%= f.days %></td><% }) %><td>–</td><td><%= stats.days %></td></tr>
+          <tr><td>Hinaukset</td><% fieldStats.forEach(f => { %><td><%= f.tows %></td><% }) %><td>–</td><td><%= stats.tows %></td></tr>
+          <tr><td>Tulot</td><% fieldStats.forEach(f => { %><td><%= money(f.income.total) %></td><% }) %><td><%= money(shared.income.total) %></td><td><%= money(totalIncome) %></td></tr>
+          <tr><td>Kulut</td><% fieldStats.forEach(f => { %><td><%= money(f.expensesTotal) %></td><% }) %><td><%= money(shared.expensesTotal) %></td><td><%= money(totalExpenses) %></td></tr>
+          <tr class="table-total"><td><strong>Tulos</strong></td><% fieldStats.forEach(f => { %><td><strong><%= money(f.result) %></strong></td><% }) %><td><strong><%= money(shared.income.total - shared.expensesTotal) %></strong></td><td><strong><%= money(totalIncome - totalExpenses) %></strong></td></tr>
+          <tr><td>Kulut per hinaus</td><% fieldStats.forEach(f => { %><td><%= f.costPerTow === null ? '–' : money(f.costPerTow) %></td><% }) %><td>–</td><td><%= totalTows ? money(totalExpenses / totalTows) : '–' %></td></tr>
+        </tbody>
+      </table></div>
+      <p class="text-muted">Kenttien tulot ovat laskennallisia: maksu jaetaan kentille sen mukaan, missä pilotti on lentänyt. Yhteisiä kuluja ei jaeta kentille.</p>
+    </div>
+  <% } %>
 
   <div class="detail-section">
     <h2>Pilotit ja maksut</h2>
@@ -58,6 +94,29 @@
       <p class="text-muted"><strong>Tarkistettavaa:</strong> <%= pilots.checks.map(c => c.name + ': ' + c.text).join(' · ') %></p>
     <% } %>
   </div>
+
+  <% if (showAirfields) { %>
+    <% fieldStats.forEach(f => { %>
+      <%- include('season-report-field', { f, money, fmt, typeLabel, withCards: false }) %>
+    <% }) %>
+    <% if (shared.expenses.length || shared.income.total) { %>
+      <div class="detail-section">
+        <h2>Yhteiset kulut ja kohdistamattomat tulot</h2>
+        <% if (shared.income.total) { %>
+          <p>Kohdistamattomat tulot <%= money(shared.income.total) %>: maksuja pilotilta, jolla ei ole kauden lentopäiviä.</p>
+        <% } %>
+        <% if (shared.expenses.length) { %>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Pvm</th><th>Summa</th><th>Hankkija</th><th>Kuvaus</th></tr></thead>
+            <tbody>
+              <% shared.expenses.forEach(e => { %><tr><td><%= fmt(e.date) %></td><td><%= money(parseFloat(e.amount)) %></td><td><%= e.purchased_by %></td><td><%= e.description %></td></tr><% }) %>
+              <tr class="table-total"><td><strong>Yhteensä</strong></td><td><strong><%= money(shared.expensesTotal) %></strong></td><td></td><td></td></tr>
+            </tbody>
+          </table></div>
+        <% } %>
+      </div>
+    <% } %>
+  <% } else { %>
 
   <div class="detail-section">
     <h2>Hinaukset ajoneuvoittain</h2>
@@ -95,6 +154,8 @@
     <% } %>
   </div>
 
+  <% } %>
+
   <div class="detail-section">
     <h2>Avoimet maksut</h2>
     <% const owing = balances.rows.filter(r => r.status === 'owes'); %>
@@ -118,6 +179,7 @@
       <p class="text-muted">Maksuvapaat: <%= exempt.map(r => r.name + (r.exemptReason ? ' (' + r.exemptReason + ')' : '')).join(', ') %></p>
     <% } %>
   </div>
+  <% } %>
 </div>
 
 <script src="/js/report.js"></script>

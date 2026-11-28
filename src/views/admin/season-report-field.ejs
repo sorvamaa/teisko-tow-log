@@ -1,0 +1,46 @@
+<%# Yhden lentopaikan osio kausiraportissa. Paikalliset: f, money, fmt, typeLabel, withCards %>
+<div class="detail-section">
+  <% if (withCards) { %>
+    <div class="summary-grid">
+      <div class="summary-card"><div class="summary-label">Lentopäiviä</div><div class="summary-value"><%= f.days %></div></div>
+      <div class="summary-card"><div class="summary-label">Hinauksia</div><div class="summary-value"><%= f.tows %></div></div>
+      <div class="summary-card"><div class="summary-label">Tulot (laskennallinen)</div><div class="summary-value text-success"><%= money(f.income.total) %></div></div>
+      <div class="summary-card"><div class="summary-label">Kulut</div><div class="summary-value text-danger"><%= money(f.expensesTotal) %></div></div>
+      <div class="summary-card"><div class="summary-label">Tulos</div><div class="summary-value <%= f.result >= 0 ? 'text-success' : 'text-danger' %>"><%= money(f.result) %></div></div>
+      <div class="summary-card"><div class="summary-label">Kulut per hinaus</div><div class="summary-value"><%= f.costPerTow === null ? '–' : money(f.costPerTow) %></div></div>
+    </div>
+  <% } else { %>
+    <h2><%= f.airfield.name %> (<%= f.airfield.code %>)</h2>
+  <% } %>
+
+  <h3>Hinaukset ajoneuvoittain</h3>
+  <% if (!f.vehicles.length) { %><p class="text-muted">Ei hinauksia.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Ajoneuvo</th><th>Hinauksia</th></tr></thead>
+      <tbody><% f.vehicles.forEach(v => { %><tr><td><%= v.name %></td><td><%= v.tows %></td></tr><% }) %></tbody>
+    </table></div>
+  <% } %>
+
+  <h3>Tulot (laskennallinen osuus)</h3>
+  <% const types = ['daily', 'season', 'per_tow'].filter(t => f.income.byType[t]).concat(Object.keys(f.income.byType).filter(t => !['daily', 'season', 'per_tow'].includes(t))); %>
+  <% if (!types.length) { %><p class="text-muted">Ei tuloja.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Tyyppi</th><th>Yhteensä</th></tr></thead>
+      <tbody>
+        <% types.forEach(t => { %><tr><td><%= typeLabel[t] || t %></td><td><%= money(f.income.byType[t]) %></td></tr><% }) %>
+        <tr class="table-total"><td><strong>Yhteensä</strong></td><td><strong><%= money(f.income.total) %></strong></td></tr>
+      </tbody>
+    </table></div>
+  <% } %>
+
+  <h3>Kulut</h3>
+  <% if (!f.expenses.length) { %><p class="text-muted">Ei kuluja.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Pvm</th><th>Summa</th><th>Hankkija</th><th>Kuvaus</th></tr></thead>
+      <tbody>
+        <% f.expenses.forEach(e => { %><tr><td><%= fmt(e.date) %></td><td><%= money(parseFloat(e.amount)) %></td><td><%= e.purchased_by %></td><td><%= e.description %></td></tr><% }) %>
+        <tr class="table-total"><td><strong>Yhteensä</strong></td><td><strong><%= money(f.expensesTotal) %></strong></td><td></td><td></td></tr>
+      </tbody>
+    </table></div>
+  <% } %>
+</div>

@@ -15,6 +15,7 @@
           <div class="card-header">
             <strong><%= new Date(fd.date).toLocaleDateString('fi-FI') %></strong>
             <div class="badge-group">
+              <% if (showAirfield && fd.airfield_code) { %><span class="badge badge-airfield" title="<%= fd.airfield_name %>"><%= fd.airfield_code %></span><% } %>
               <span class="badge"><%= fd.total_tows %> hinausta</span>
               <span class="badge badge-secondary"><%= fd.pilot_count %> pilottia</span>
             </div>

@@ -1,11 +1,26 @@
 <%- include('../partials/header') %>
 
+<% const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+   const airfieldSelect = (selectedId, attrs) => {
+  let html = `<select name="airfield_id" ${attrs}>`;
+  allAirfields.forEach(a => {
+    html += `<option value="${a.id}" ${a.id === selectedId ? 'selected' : ''}>${esc(a.name)}${a.active ? '' : ' (ei käytössä)'}</option>`;
+  });
+  html += `<option value="" ${selectedId == null ? 'selected' : ''}>Satunnainen (kaikki kentät)</option></select>`;
+  return html;
+}; %>
+
 <div class="page">
   <h1>Hinausajoneuvot</h1>
 
   <% if (errors) { %>
     <div class="alert alert-error"><% errors.forEach(e => { %><p><%= e.msg %></p><% }) %></div>
   <% } %>
+
+  <p class="text-muted">
+    Kentän kiinteä ajoneuvo näkyy kaikille kirjaajille sen kentän lentopäivälomakkeella.
+    Satunnaiset ajoneuvot (esim. henkilöauto) näkyvät vain adminille, ja niitä voi käyttää millä tahansa kentällä.
+  </p>
 
   <div class="card" style="margin-bottom: 1.5rem">
     <h2>Lisää ajoneuvo</h2>
@@ -14,31 +29,38 @@
         <label for="name">Nimi</label>
         <input type="text" id="name" name="name" required>
       </div>
+      <div class="form-group">
+        <label for="airfield_id">Käyttö</label>
+        <%- airfieldSelect(null, 'id="airfield_id"') %>
+      </div>
       <button type="submit" class="btn btn-primary">Lisää</button>
     </form>
   </div>
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Nimi</th><th>Tila</th><th>Toiminnot</th></tr></thead>
+      <thead><tr><th>Nimi</th><th>Käyttö</th><th>Tila</th><th>Toiminnot</th></tr></thead>
       <tbody>
         <% vehicles.forEach(v => { %>
           <tr class="<%= !v.active ? 'row-inactive' : '' %>">
-            <form method="POST" action="/admin/vehicles/<%= v.id %>">
-              <td><input type="text" name="name" value="<%= v.name %>" class="input-table" required></td>
-              <td>
-                <label class="checkbox-label">
-                  <input type="checkbox" name="active" <%= v.active ? 'checked' : '' %>>
-                  Aktiivinen
-                </label>
-              </td>
-              <td><button type="submit" class="btn btn-small">Tallenna</button></td>
-            </form>
+            <td><input type="text" name="name" form="vehicle-<%= v.id %>" value="<%= v.name %>" class="input-table" required></td>
+            <td><%- airfieldSelect(v.airfield_id, `form="vehicle-${v.id}" class="input-table" aria-label="Käyttö: ${esc(v.name)}"`) %></td>
+            <td>
+              <label class="checkbox-label">
+                <input type="checkbox" name="active" form="vehicle-<%= v.id %>" <%= v.active ? 'checked' : '' %>>
+                Aktiivinen
+              </label>
+            </td>
+            <td><button type="submit" form="vehicle-<%= v.id %>" class="btn btn-small">Tallenna</button></td>
           </tr>
         <% }) %>
       </tbody>
     </table>
   </div>
+
+  <% vehicles.forEach(v => { %>
+    <form id="vehicle-<%= v.id %>" method="POST" action="/admin/vehicles/<%= v.id %>"></form>
+  <% }) %>
 </div>
 
 <%- include('../partials/footer') %>

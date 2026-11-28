@@ -11,12 +11,14 @@ async function seed() {
       ['Admin', 'admin', passwordHash, 'admin']
     );
 
-    const vehicles = ['Lada', 'Markon Tojota', 'Extremen Golf'];
-    for (const name of vehicles) {
+    // Lada on Teiskon kiinteä ajoneuvo, muut satunnaisia (kaikki kentät)
+    const vehicles = [['Lada', true], ['Markon Tojota', false], ['Extremen Golf', false]];
+    for (const [name, fixed] of vehicles) {
       await pool.query(
-        `INSERT INTO vehicles (name) VALUES ($1)
-         ON CONFLICT DO NOTHING`,
-        [name]
+        `INSERT INTO vehicles (name, airfield_id)
+         SELECT $1::varchar, CASE WHEN $2::boolean THEN (SELECT id FROM airfields ORDER BY sort_order, id LIMIT 1) END
+         WHERE NOT EXISTS (SELECT 1 FROM vehicles WHERE name = $1::varchar)`,
+        [name, fixed]
       );
     }
 

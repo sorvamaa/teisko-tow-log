@@ -1,4 +1,38 @@
 document.addEventListener('DOMContentLoaded', function () {
+  // Lentopaikka: näytä valitun kentän kiinteät ajoneuvot ja satunnaiset ajoneuvot.
+  // Piilotetut kentät poistetaan käytöstä, jotta niitä ei lähetetä. Ajoneuvo, jolle on jo
+  // kirjattu hinauksia, pysyy näkyvissä.
+  var airfieldInput = document.getElementById('airfield_id');
+  var vehicleRows = document.querySelectorAll('.vehicle-row[data-airfield]');
+  var noVehicleNote = document.querySelector('.no-vehicle-note');
+  function filterVehicles() {
+    if (!airfieldInput) return;
+    var selected = airfieldInput.value;
+    var visible = 0;
+    vehicleRows.forEach(function (row) {
+      var input = row.querySelector('input');
+      var field = row.getAttribute('data-airfield');
+      var hasValue = input && parseInt(input.value, 10) > 0;
+      var show = field === '' || field === selected || hasValue;
+      row.hidden = !show;
+      if (input) input.disabled = !show;
+      if (show) visible++;
+    });
+    if (noVehicleNote) noVehicleNote.hidden = visible > 0;
+  }
+  if (airfieldInput) {
+    filterVehicles();
+    airfieldInput.addEventListener('change', function () {
+      // Uudella lentopäivällä kentän vaihto lataa lomakkeen uudelleen, jotta tämän päivän
+      // olemassa oleva kirjaus kyseisellä kentällä avautuu muokattavaksi.
+      if (airfieldInput.hasAttribute('data-new-form')) {
+        window.location = '/flight-days/new?airfield=' + encodeURIComponent(airfieldInput.value);
+        return;
+      }
+      filterVehicles();
+    });
+  }
+
   // Pilot search filter
   var searchInput = document.getElementById('pilot-search');
   var pilotList = document.getElementById('pilot-list');

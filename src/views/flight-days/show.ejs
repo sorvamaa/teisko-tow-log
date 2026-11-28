@@ -2,7 +2,7 @@
 
 <div class="page">
   <div class="page-header">
-    <h1>Lentopäivä <%= new Date(flightDay.date).toLocaleDateString('fi-FI') %></h1>
+    <h1>Lentopäivä <%= new Date(flightDay.date).toLocaleDateString('fi-FI') %><% if (multiAirfield && flightDay.airfield_name) { %> · <%= flightDay.airfield_name %><% } %></h1>
     <div class="btn-group">
       <a href="/flight-days/<%= flightDay.id %>/edit" class="btn">Muokkaa</a>
       <form method="POST" action="/flight-days/<%= flightDay.id %>/delete" class="inline"

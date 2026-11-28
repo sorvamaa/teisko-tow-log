@@ -1,18 +1,34 @@
 <%- include('partials/header') %>
 
 <div class="page home-page">
-  <h1>Teisko Tow Log</h1>
+  <h1>Hinauskirjanpito</h1>
   <p class="home-date"><%= new Date().toLocaleDateString('fi-FI', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) %></p>
 
-  <% if (todayFlightDay) { %>
-    <div class="home-actions">
-      <a href="/flight-days/<%= todayFlightDay.id %>/edit" class="btn btn-primary btn-large">Muokkaa tämän päivän kirjausta</a>
-      <a href="/flight-days/<%= todayFlightDay.id %>" class="btn btn-large">Näytä tiedot</a>
-    </div>
+  <% if (fields.length <= 1) { %>
+    <% if (todayFlightDay) { %>
+      <div class="home-actions">
+        <a href="/flight-days/<%= todayFlightDay.id %>/edit" class="btn btn-primary btn-large">Muokkaa tämän päivän kirjausta</a>
+        <a href="/flight-days/<%= todayFlightDay.id %>" class="btn btn-large">Näytä tiedot</a>
+      </div>
+    <% } else { %>
+      <div class="home-actions">
+        <a href="/flight-days/new" class="btn btn-primary btn-large">Kirjaa lentopäivä</a>
+      </div>
+    <% } %>
   <% } else { %>
-    <div class="home-actions">
-      <a href="/flight-days/new" class="btn btn-primary btn-large">Kirjaa lentopäivä</a>
-    </div>
+    <% fields.forEach((f, i) => { %>
+      <div class="airfield-home">
+        <h2><%= f.airfield.name %></h2>
+        <div class="home-actions">
+          <% if (f.flightDay) { %>
+            <a href="/flight-days/<%= f.flightDay.id %>/edit" class="btn <%= i === 0 ? 'btn-primary' : '' %> btn-large">Muokkaa tämän päivän kirjausta</a>
+            <a href="/flight-days/<%= f.flightDay.id %>" class="btn btn-large">Näytä tiedot</a>
+          <% } else { %>
+            <a href="/flight-days/new?airfield=<%= f.airfield.id %>" class="btn <%= i === 0 ? 'btn-primary' : '' %> btn-large">Kirjaa lentopäivä</a>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
   <% } %>
 </div>
 

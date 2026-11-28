@@ -14,6 +14,7 @@
     { label: 'Asetukset', items: [
       { href: '/admin/pilots', text: 'Pilotit' },
       { href: '/admin/vehicles', text: 'Ajoneuvot' },
+      { href: '/admin/airfields', text: 'Lentopaikat' },
       { href: '/admin/seasons', text: 'Kaudet', exclude: /\/report$/ },
       { href: '/admin/users', text: 'Käyttäjät' }
     ] }
@@ -22,7 +23,7 @@
     : ((path === it.href || path.startsWith(it.href + '/')) && !(it.exclude && it.exclude.test(path)));
 %>
 <nav class="navbar">
-  <a href="/" class="nav-brand">Teisko Tow Log</a>
+  <a href="/" class="nav-brand">Hinauskirjanpito</a>
   <% if (user) { %>
     <button class="nav-toggle" type="button" aria-label="Valikko" aria-expanded="false">&#9776;</button>
     <div class="nav-links">

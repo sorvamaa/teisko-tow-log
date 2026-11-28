@@ -1,0 +1,71 @@
+<%- include('../partials/header') %>
+
+<div class="page">
+  <h1>Lentopaikat</h1>
+
+  <% if (errors) { %>
+    <div class="alert alert-error"><% errors.forEach(e => { %><p><%= e.msg %></p><% }) %></div>
+  <% } %>
+
+  <p class="text-muted">
+    Kun käytössä on vain yksi lentopaikka, sovellus piilottaa kenttävalinnat. Ota toinen kenttä käyttöön,
+    kun sen kalusto on paikalla. Lentopaikkaa, jolla on kirjauksia, ei voi poistaa, mutta sen voi ottaa pois käytöstä.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nimi</th><th>Lyhenne</th><th>Järjestys</th><th>Käytössä</th><th class="hide-mobile">Kirjauksia</th><th>Toiminnot</th></tr></thead>
+      <tbody>
+        <% list.forEach(a => { %>
+          <tr class="<%= !a.active ? 'row-inactive' : '' %>">
+            <td><input type="text" name="name" form="airfield-<%= a.id %>" value="<%= a.name %>" class="input-table" required></td>
+            <td><input type="text" name="code" form="airfield-<%= a.id %>" value="<%= a.code %>" class="input-table" maxlength="10" required></td>
+            <td><input type="number" name="sort_order" form="airfield-<%= a.id %>" value="<%= a.sort_order %>" class="input-table" step="1"></td>
+            <td>
+              <label class="checkbox-label">
+                <input type="checkbox" name="active" form="airfield-<%= a.id %>" <%= a.active ? 'checked' : '' %>>
+                Käytössä
+              </label>
+            </td>
+            <td class="hide-mobile text-muted"><%= a.flight_day_count %> lentopäivää · <%= a.vehicle_count %> ajoneuvoa · <%= a.expense_count %> kulua</td>
+            <td>
+              <div class="btn-group">
+                <button type="submit" form="airfield-<%= a.id %>" class="btn btn-small">Tallenna</button>
+                <% if (!a.flight_day_count && !a.vehicle_count && !a.expense_count) { %>
+                  <button type="submit" form="airfield-delete-<%= a.id %>" class="btn btn-small btn-danger">Poista</button>
+                <% } %>
+              </div>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <% list.forEach(a => { %>
+    <form id="airfield-<%= a.id %>" method="POST" action="/admin/airfields/<%= a.id %>"></form>
+    <form id="airfield-delete-<%= a.id %>" method="POST" action="/admin/airfields/<%= a.id %>/delete"
+          data-confirm="Poistetaanko lentopaikka <%= a.name %>?"></form>
+  <% }) %>
+
+  <div class="card" style="margin-top: 1.5rem">
+    <h2>Lisää lentopaikka</h2>
+    <form method="POST" action="/admin/airfields" class="form form-inline">
+      <div class="form-group">
+        <label for="name">Nimi</label>
+        <input type="text" id="name" name="name" required>
+      </div>
+      <div class="form-group">
+        <label for="code">Lyhenne</label>
+        <input type="text" id="code" name="code" maxlength="10" placeholder="esim. EFHM" required>
+      </div>
+      <div class="form-group">
+        <label for="sort_order">Järjestys</label>
+        <input type="number" id="sort_order" name="sort_order" step="1" value="<%= list.length + 1 %>">
+      </div>
+      <button type="submit" class="btn btn-primary">Lisää</button>
+    </form>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>
